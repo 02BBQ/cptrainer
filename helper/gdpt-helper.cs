@@ -206,13 +206,14 @@ class Helper {
                     r.Close();
                 } else if (path == "/macro/stop" && ctx.Request.HttpMethod == "POST") {
                     StopMacro(); r.Close();
-                } else if (System.Text.RegularExpressions.Regex.IsMatch(path, @"^/sounds/(click|release)/[1-8]\.ogg$")) {
-                    // local click-sound pack (whitelisted names only, no path traversal)
+                } else if (System.Text.RegularExpressions.Regex.IsMatch(path, @"^/sounds/(click|release)/[1-8]\.ogg$")
+                        || System.Text.RegularExpressions.Regex.IsMatch(path, @"^/songs/[A-Za-z0-9._-]+\.(mp3|ogg)$")) {
+                    // local click-sound pack and songs (whitelisted names only, no path traversal)
                     string file = Path.Combine(Path.GetDirectoryName(page), path.Substring(1).Replace('/', Path.DirectorySeparatorChar));
                     if (!File.Exists(file)) { r.StatusCode = 404; r.Close(); }
                     else {
                         byte[] b = File.ReadAllBytes(file);
-                        r.ContentType = "audio/ogg"; r.ContentLength64 = b.Length;
+                        r.ContentType = file.EndsWith(".mp3") ? "audio/mpeg" : "audio/ogg"; r.ContentLength64 = b.Length;
                         if (ctx.Request.HttpMethod != "HEAD") r.OutputStream.Write(b, 0, b.Length);
                         r.Close();
                     }

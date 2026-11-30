@@ -68,6 +68,12 @@
     <button id="btnLoad">불러오기</button>
     <input type="file" id="file" accept=".json,.gdr,.gdr2,application/json" hidden>
   </fieldset>
+  <fieldset><legend>노래</legend>
+    <button id="btnSong">노래 불러오기</button> <span id="songName" style="color:var(--dim)">없음</span>
+    오프셋 <input id="songOff" type="number" value="0" step="10" title="패턴 0초가 노래의 몇 ms 지점인지. 노래가 늦게 들리면 +, 빠르면 −">ms
+    볼륨 <input id="songVol" type="range" min="0" max="100" value="60" style="width:80px">
+    <input type="file" id="songFile" accept="audio/*" hidden>
+  </fieldset>
 </div>
 <div id="stats"></div>
 <canvas id="drift" style="height:160px; display:none" title="노트 시간(가로) vs 누름 오차(세로). 기울어진 선 = 갈수록 밀림"></canvas>
@@ -195,6 +201,7 @@ function start(kind) {
   reset(performance.now());
 }
 function reset(now) {
+  restartSong();
   run.startReal = now + LEAD;
   run.startPt = run.from;
   run.gi = 0;
@@ -216,6 +223,7 @@ function onRestart(time) {
   run.startPt = 0; run.startReal = time; run.gi = 0;
 }
 function stop() {
+  stopSong();
   if (!run) return;
   if (held) release(performance.now());
   if (mode === 'record' && notes.length && !run.rOrigin) { // trim leading silence to 500ms
@@ -442,6 +450,7 @@ function setSpeed() {
   const now = performance.now();
   if (!run.wait && now > run.startReal) { run.startPt = pt(now); run.startReal = now; }
   run.speed = speedOf('playSpeed');
+  restartSong();
 }
 $('playSpeed').addEventListener('input', setSpeed);
 $('presets').addEventListener('click', e => {
@@ -477,12 +486,43 @@ $('file').addEventListener('change', async e => {
 });
 
 // ---------- loop ----------
+// ---------- song ----------
+// Pattern time 0 = song time "offset". The song is a WebAudio buffer started at the matching position,
+// at playbackRate = speed (pitch follows speed, like a speedhack). Not played for GD-driven runs: GD has its own music.
+let songBuf = null, songSrc = null, songGain = null;
+async function setSong(bytes, name) {
+  ac ??= new AudioContext();
+  try { songBuf = await ac.decodeAudioData(bytes); } catch { return alert('재생할 수 없는 오디오 파일입니다'); }
+  $('songName').textContent = `${name} (${songBuf.duration.toFixed(0)}초)`;
+  restartSong();
+}
+function stopSong() { try { songSrc?.stop(); } catch {} songSrc = null; }
+function restartSong() { stopSong(); if (run) run.songOn = false; } // tick starts it again at the right spot
+function startSong(now) {
+  run.songOn = true;
+  const pos = (pt(now) + (+$('songOff').value || 0)) / 1000; // song seconds that belong to "now"
+  if (pos >= songBuf.duration) return;
+  songSrc = ac.createBufferSource(); songGain = ac.createGain();
+  songSrc.buffer = songBuf; songSrc.playbackRate.value = run.speed;
+  songGain.gain.value = (+$('songVol').value || 0) / 100;
+  songSrc.connect(songGain); songGain.connect(ac.destination);
+  if (pos >= 0) songSrc.start(0, pos); else songSrc.start(ac.currentTime - pos / run.speed); // still in the lead-in
+}
+on('btnSong', () => $('songFile').click());
+$('songFile').addEventListener('change', async e => {
+  const file = e.target.files[0]; e.target.value = '';
+  if (file) setSong(await file.arrayBuffer(), file.name);
+});
+$('songVol').addEventListener('input', () => { if (songGain) songGain.gain.value = $('songVol').value / 100; });
+$('songOff').addEventListener('change', restartSong);
+
 function tick(now) {
   if (run.waitR) { run.startPt = 0; run.startReal = now; return; } // frozen at 0 until R
   if (run.wait) { // hold the view just before the first note until the first click
     run.startReal = now - (run.first - 300 * run.speed - run.startPt) / run.speed;
     return;
   }
+  if (songBuf && !run.songOn && mode !== 'gd' && !run.rOrigin) startSong(now);
   const p = pt(now);
   // schedule guide beeps slightly ahead on the audio clock (no frame jitter)
   const ahead = p + 150 * run.speed, g = run.guide;
