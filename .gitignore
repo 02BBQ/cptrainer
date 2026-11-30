@@ -2,3 +2,9 @@
 *.exe
 sounds/
 songs/
+# audio is third-party (songs, click packs): keep it local
+*.mp3
+*.ogg
+*.wav
+*.flac
+*.m4a
