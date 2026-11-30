@@ -206,9 +206,11 @@ class Helper {
                     r.Close();
                 } else if (path == "/macro/stop" && ctx.Request.HttpMethod == "POST") {
                     StopMacro(); r.Close();
-                } else if (path == "/") {
-                    byte[] b = File.ReadAllBytes(page); // re-read each time so edits show on refresh
-                    r.ContentType = "text/html; charset=utf-8";
+                } else if (path == "/" || path == "/gdr.js") {
+                    // re-read each time so edits show on refresh; only these two files are served
+                    bool js = path == "/gdr.js";
+                    byte[] b = File.ReadAllBytes(js ? Path.Combine(Path.GetDirectoryName(page), "gdr.js") : page);
+                    r.ContentType = js ? "text/javascript; charset=utf-8" : "text/html; charset=utf-8";
                     r.ContentLength64 = b.Length; // explicit length: HTTP/1.0 clients can't take chunked
                     if (ctx.Request.HttpMethod != "HEAD") r.OutputStream.Write(b, 0, b.Length); // HEAD probes get headers only
                     r.Close();

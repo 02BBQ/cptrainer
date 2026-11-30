@@ -64,7 +64,7 @@
     <label title="GD에서 R(재시작) 누른 순간 = 0초. 녹화·연습·GD 매크로 기준 통일"><input type="checkbox" id="rsync" checked> R 리스폰 동기화</label>
     <button id="btnSave">파일 저장</button>
     <button id="btnLoad">불러오기</button>
-    <input type="file" id="file" accept=".json,application/json" hidden>
+    <input type="file" id="file" accept=".json,.gdr,.gdr2,application/json" hidden>
   </fieldset>
 </div>
 <div id="stats"></div>
@@ -76,6 +76,7 @@
   구간 재녹화는 구간 앞 1.5초부터 기존 패턴(가이드 소리)을 들려준 뒤 구간 안의 입력만 교체.
 </p>
 
+<script src="gdr.js"></script>
 <script>
 const $ = id => document.getElementById(id);
 const lane = $('lane'), ov = $('overview');
@@ -424,11 +425,22 @@ on('btnLoad', () => $('file').click());
 $('file').addEventListener('change', async e => {
   const f = e.target.files[0]; e.target.value = '';
   if (!f) return;
-  try {
-    const n = JSON.parse(await f.text()).notes;
-    if (!valid(n)) throw 0;
-    stop(); backup = notes; notes = n.sort((a, b) => a.t - b.t); sel = null; cursor = 0; persist();
-  } catch { alert('패턴 파일이 아닙니다'); }
+  const bytes = new Uint8Array(await f.arrayBuffer());
+  let n;
+  try { n = JSON.parse(new TextDecoder().decode(bytes)).notes; } catch {}
+  if (!valid(n)) { // not our pattern file: try a bot replay (.gdr2 / .gdr / .gdr.json)
+    try {
+      const r = parseGDR(bytes), last = r.inputs.length ? r.inputs[r.inputs.length - 1].frame : 0;
+      // the file's tick rate is not always the physics rate; show what each choice means and let the player pick
+      const opts = [...new Set([r.framerate, 240, 480])].map(fps => `${fps} → 길이 ${(last / fps).toFixed(1)}초`).join('\n');
+      const ans = prompt(`${r.level?.name || f.name} (${r.bot?.name || '봇'} 리플레이, 입력 ${r.inputs.length}개)\n틱레이트(초당 프레임)를 확인하세요. 레벨 길이와 맞는 값:\n${opts}`, r.framerate);
+      if (ans == null) return;
+      r.framerate = +ans || r.framerate;
+      n = gdrToNotes(r);
+    } catch (err) { return alert('패턴 파일도, 리플레이 파일도 아닙니다\n' + err.message); }
+  }
+  if (!n.length) return alert('점프 입력이 없습니다');
+  stop(); backup = notes; notes = n.sort((a, b) => a.t - b.t); sel = null; cursor = 0; persist();
 });
 
 // ---------- loop ----------
