@@ -40,8 +40,8 @@
 <div class="controls">
   <fieldset><legend>녹화</legend>
     속도 <input id="recSpeed" type="number" value="1" step="0.05" min="0.05" max="4">x
-    <button id="btnRec" class="primary">전체 녹화 <kbd>R</kbd></button>
-    <button id="btnReRec">구간 재녹화 <kbd>T</kbd></button>
+    <button id="btnRec" class="primary">전체 녹화 <kbd>Shift+R</kbd></button>
+    <button id="btnReRec">구간 재녹화 <kbd>Shift+T</kbd></button>
     <button id="btnUndo">되돌리기</button>
   </fieldset>
   <fieldset><legend>연습 · 재생</legend>
@@ -329,7 +329,8 @@ addEventListener('keydown', e => {
   if (e.target.tagName === 'INPUT' && e.target.type !== 'checkbox' && e.target.type !== 'range') return;
   if (KEYS.has(e.code)) { e.preventDefault(); jump(e.code, true, e.timeStamp); return; }
   if (e.repeat) return;
-  const act = { KeyR: () => start('record'), KeyT: () => start('rerecord'), KeyP: () => start('practice'), KeyV: () => start('replay'), KeyA: () => start('auto'), KeyG: sendToGd, Escape: () => { stopGd(); stop(); } }[e.code];
+  // recording overwrites the pattern, so it needs Shift (a stray R/T must not wipe it)
+  const act = { KeyR: e.shiftKey && (() => start('record')), KeyT: e.shiftKey && (() => start('rerecord')), KeyP: () => start('practice'), KeyV: () => start('replay'), KeyA: () => start('auto'), KeyG: sendToGd, Escape: () => { stopGd(); stop(); } }[e.code];
   if (act) { e.preventDefault(); act(); }
 });
 addEventListener('keyup', e => { if (KEYS.has(e.code)) { e.preventDefault(); jump(e.code, false, e.timeStamp); } });
