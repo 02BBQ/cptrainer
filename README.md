@@ -11,6 +11,7 @@ Geometry Dash 클릭 패턴 연습기. 빌드 없음 — `index.html` 하나를 
 - **구간 재녹화**: 하단 바에서 구간 드래그 → `T`. 구간 1.5초 전부터 기존 패턴 가이드 소리를 들려주고 구간 안만 교체. 패턴 끝 뒤를 선택하면 이어서 추가.
 - **되돌리기**: 마지막 녹화/재녹화/불러오기 1단계 취소.
 - 브라우저에 자동 저장 + JSON 파일 저장/불러오기.
+- **키보드 클릭 소리**: 연습·재생 칸의 소리 종류 "키보드 (ClickSounds)" + 볼륨. `sounds/click/1-8.ogg`, `sounds/release/1-8.ogg`(누름/뗌, 랜덤 재생)를 helper가 제공. 소리 파일은 저작권 때문에 저장소에 없음: ClickSounds 모드 팩 폴더(`Geometry Dash/geode/config/beat.click-sound/Clicks/clicks-main/...`)에서 복사. 없으면 삑 소리로 대체.
 - **봇 리플레이 불러오기**: "불러오기"에서 `.gdr2` / `.gdr` / `.gdr.json` (Mega Hack 등, [GDReplayFormat](https://github.com/maxnut/GDReplayFormat)) 선택 → 틱 단위 정확한 패턴으로 변환. 1P/2P 점프는 한 버튼으로 합침. 불러올 때 틱레이트 확인 창에서 레벨 길이와 맞는 값 선택. 시간 0 = 레벨 시작(R 동기화와 같은 기준). 파서 검사: `node gdr.js`.
 
 ## 보기 (설정 → 보기)

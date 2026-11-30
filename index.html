@@ -50,6 +50,8 @@
     <label><input type="checkbox" id="loop" checked> 반복</label>
     <label><input type="checkbox" id="guide" checked> 가이드 소리</label>
     <label><input type="checkbox" id="hitsound"> 입력 소리</label>
+    <select id="sfxType" title="소리 종류"><option value="kbd">키보드 (ClickSounds)</option><option value="beep">삑</option></select>
+    <input id="sfxVol" type="range" min="0" max="100" value="70" title="소리 크기" style="width:80px">
     <label title="첫 클릭 순간을 첫 노트로 맞춤 (GD와 같이 칠 때)"><input type="checkbox" id="sync" checked> 첫 클릭 동기화</label>
     <button id="btnPlay" class="primary">연습 <kbd>P</kbd></button>
     <button id="btnReplay">리플레이 <kbd>V</kbd></button>
@@ -118,12 +120,41 @@ function ensureAudio() { ac ??= new AudioContext(); ac.resume(); }
 // browsers only allow audio after a real click/key in the page; runs started from GD hotkeys (F6–F11)
 // aren't one, so unlock on the first interaction and keep it for the session
 for (const ev of ['pointerdown', 'keydown']) addEventListener(ev, ensureAudio, { capture: true });
-function beep(freq, delaySec = 0) {
+// click sounds: the keyboard pack copied from the ClickSounds Geode mod into sounds/ (8 press + 8 release
+// variants, one picked at random like the mod does). Served by the helper; falls back to beeps without it.
+const clickBufs = { click: [], release: [] };
+async function loadClicks() {
+  ac ??= new AudioContext(); // decoding works while the context is still locked
+  for (const kind of ['click', 'release']) for (let k = 1; k <= 8; k++) {
+    try {
+      const res = await fetch(`sounds/${kind}/${k}.ogg`);
+      if (!res.ok) continue;
+      const buf = await ac.decodeAudioData(await res.arrayBuffer());
+      // skip the lead-in silence (~2-7ms in this pack) so the sound lands exactly on the note
+      const d = buf.getChannelData(0), peak = d.reduce((m, v) => Math.max(m, Math.abs(v)), 0);
+      buf.onset = Math.max(0, d.findIndex(v => Math.abs(v) > peak * 0.1)) / buf.sampleRate;
+      clickBufs[kind].push(buf);
+    } catch {}
+  }
+}
+loadClicks();
+$('sfxType').addEventListener('change', e => e.target.blur()); // so Space jumps instead of reopening it
+function sfx(kind, delaySec = 0) {
+  if (!ac) return;
+  const bufs = clickBufs[kind], vol = (+$('sfxVol').value || 0) / 100;
+  if ($('sfxType').value === 'kbd' && bufs.length) {
+    const src = ac.createBufferSource(), g = ac.createGain();
+    src.buffer = bufs[Math.floor(Math.random() * bufs.length)];
+    g.gain.value = vol; src.connect(g); g.connect(ac.destination);
+    src.start(ac.currentTime + Math.max(0, delaySec), src.buffer.onset);
+  } else if (kind === 'click') beep(1320, delaySec, vol);
+}
+function beep(freq, delaySec = 0, vol = 1) {
   if (!ac) return;
   const t = ac.currentTime + Math.max(0, delaySec);
   const o = ac.createOscillator(), g = ac.createGain();
   o.frequency.value = freq; o.connect(g); g.connect(ac.destination);
-  g.gain.setValueAtTime(0.25, t);
+  g.gain.setValueAtTime(0.25 * vol, t);
   g.gain.exponentialRampToValueAtTime(0.001, t + 0.05);
   o.start(t); o.stop(t + 0.06);
 }
@@ -253,7 +284,7 @@ function press(time) {
   }
   const t = pt(time);
   if (mode === 'gd') { held = { t, d: 0, user: true }; inputs.push(held); return; }
-  if ($('hitsound').checked) beep(880);
+  if ($('hitsound').checked) sfx('click');
   if (mode === 'record' || mode === 'rerecord') {
     if (t < run.from || t >= run.to) return;
     held = { t, d: 0 }; notes.push(held);
@@ -279,6 +310,7 @@ function press(time) {
 function release(time) {
   const h = held; held = null;
   if (!h || !run) return;
+  if ($('hitsound').checked && mode !== 'gd') sfx('release');
   h.d = Math.max(0, Math.min(pt(time), run.to) - h.t);
   if (mode === 'practice' && h.note != null) {
     const n = notes[h.note];
@@ -456,8 +488,11 @@ function tick(now) {
   while (run.gi < g.length && g[run.gi].t < ahead) {
     const n = g[run.gi++];
     if (n.t < p - 5 || n.t < run.from - LEAD * run.speed) continue;
-    if ($(mode === 'replay' ? 'hitsound' : 'guide').checked)
-      beep(mode === 'replay' ? 660 : 1320, (run.startReal + (n.t - run.startPt) / run.speed - now) / 1000);
+    if ($(mode === 'replay' ? 'hitsound' : 'guide').checked) {
+      const at = (run.startReal + (n.t - run.startPt) / run.speed - now) / 1000;
+      sfx('click', at);
+      sfx('release', at + n.d / run.speed / 1000); // key-up sound when the hold ends
+    }
   }
   if (mode === 'practice' || mode === 'gd') {
     const W = win() * run.speed;
